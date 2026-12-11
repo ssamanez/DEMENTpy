@@ -12,6 +12,15 @@ from microbe import microbe_osmo_psi
 from monomer import monomer_leaching
 from utility import expand
 
+def select_quotas(quotas, limiting):
+                    rows = quotas.index.get_indexer(limiting.index)
+                    cols = quotas.columns.get_indexer(limiting)
+
+                    if (rows < 0).any() or (cols < 0).any():
+                        raise KeyError("Missing row or nutrient label in quota table")
+
+                    return list(quotas.to_numpy()[rows, cols])
+
 
 class Grid:
     """
@@ -762,10 +771,24 @@ class Grid:
                 new_P[np.isinf(new_P)] = np.float32(0)
                 new_P.columns = ["C", "N", "P"]
 
+                # Cambio sugerido
+                
+                C = select_quotas(new_C, Limiting)
+                N = select_quotas(new_N, Limiting)
+                P = select_quotas(new_P, Limiting)
+
+                # Nuevo cambio 
+                #rows = np.arange(len(Limiting))
+                #cols = new_C.columns.get_indexer(Limiting)
+
+                #C = new_C.to_numpy()[rows, cols]
+                #N = new_N.to_numpy()[rows, cols]
+                #P = new_P.to_numpy()[rows, cols]
+
                 # Insert the appropriate set of nutrient quotas scaled to the minimum nutrient
-                C = [new_C.loc[i, Limiting[i]] for i in Limiting.index]  # list
-                N = [new_N.loc[i, Limiting[i]] for i in Limiting.index]  # list
-                P = [new_P.loc[i, Limiting[i]] for i in Limiting.index]  # list
+                #C = [new_C.loc[i, Limiting[i]] for i in Limiting.index]  # list
+                #N = [new_N.loc[i, Limiting[i]] for i in Limiting.index]  # list
+                #P = [new_P.loc[i, Limiting[i]] for i in Limiting.index]  # list
 
                 # Update Microbes
                 self.Microbes.loc[rat_index] = np.vstack((C, N, P)).transpose()
