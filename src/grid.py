@@ -337,28 +337,26 @@ class Grid:
         # Equation for hypothetical potential uptake (per unit of compatible uptake protein)
         Potential_Uptake = (self.Uptake_ReqEnz * Uptake_Vmax).mul(
             rsm.values, axis=0
-        ) / Uptake_Km.add(rsm.values, axis=0)
+        ) / Uptake_Km.add(rsm.values, axis=0)   
 
         # Derive the mass of each transporter of each taxon NOTE: transpose the df to Upt*(Taxa*grid)
         MicCXGenes = (self.Uptake_Enz_Cost.mul(self.Microbes.sum(axis=1), axis=0)).T
 
-        # Define Max_Uptake: (Monomer*gridsize) * Taxon
-        Max_Uptake_array = np.zeros(
-            (self.n_monomers * self.gridsize, self.n_taxa), dtype="float32"
+        # Shapes: (cell, monomer, transporter) @ (cell, transporter, taxon).
+        potential_by_cell = Potential_Uptake.to_numpy().reshape(
+            self.gridsize, self.n_monomers, Potential_Uptake.shape[1]
+        )
+        genes_by_cell = MicCXGenes.to_numpy().T.reshape(
+            self.gridsize, self.n_taxa, MicCXGenes.shape[0]
+        ).swapaxes(1, 2)
+        max_uptake = (potential_by_cell @ genes_by_cell).reshape(
+            self.n_monomers * self.gridsize, self.n_taxa
         )
         Max_Uptake = pd.DataFrame(
-            data=Max_Uptake_array,
+            max_uptake.astype(np.float32, copy=False),
             index=self.Monomers.index,
-            columns=self.Microbes.index[0 : self.n_taxa],
+            columns=self.Microbes.index[:self.n_taxa],
         )
-        # Matrix multiplication to get max possible uptake by monomer(extract each grid point separately for operation)
-        for i in range(self.gridsize):
-            i_monomer = np.arange(i * self.n_monomers, (i + 1) * self.n_monomers)
-            i_taxa = np.arange(i * self.n_taxa, (i + 1) * self.n_taxa)
-            Max_Uptake.iloc[i_monomer, :] = (
-                Potential_Uptake.iloc[i_monomer, :].values
-                @ MicCXGenes.iloc[:, i_taxa].values
-            )
 
         # Take the min of the monomer available and the max potential uptake, and scale the uptake to what's available
         csmu = Max_Uptake.sum(axis=1)  # total potential uptake of each monomer
